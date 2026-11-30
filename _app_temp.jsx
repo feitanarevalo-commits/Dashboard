@@ -9137,6 +9137,14 @@ function App() {
   const [leadsReady,setLeadsReady]=useState(false);   // Supabase leads loaded
   const supabaseHadLeadsRef=useRef(false);
   const leadsSyncRef=useRef({});                       // {id: JSON} last synced
+  // PERF: memoize stableStringify per lead OBJECT. Leads are immutable (every edit
+  // makes a new object via {...l}), so a given reference always serializes the same.
+  // Without this, the persist diff (every add/edit) AND the 30s cross-user poll each
+  // re-stringified ALL ~50k leads — the main cause of "adding a lead is laggy". Keyed
+  // by object identity in a WeakMap, so unchanged leads are a cache hit (instant) and
+  // only the handful that actually changed get serialized; stale entries auto-GC.
+  const leadStrCacheRef=useRef(typeof WeakMap!=='undefined'?new WeakMap():null);
+  const sstr=(l)=>{ const c=leadStrCacheRef.current; if(!c||!l||typeof l!=='object') return stableStringify(l); let s=c.get(l); if(s===undefined){ s=stableStringify(l); c.set(l,s); } return s; };
   const leadVersionsRef=useRef({});                    // {id: DB version} — base for optimistic-concurrency writes
   const leadsCursorRef=useRef(null);                   // max updated_at seen — the 30s poll fetches only rows changed AFTER this (incremental), so it stops re-downloading the whole table every tick
   const [syncRetryTick,setSyncRetryTick]=useState(0);  // bumped to re-attempt a save that failed on the network/RPC
@@ -10657,7 +10665,7 @@ function App() {
       const loaded=res&&res.items;
       if(loaded && loaded.length){
         supabaseHadLeadsRef.current=true;
-        const snap={}; loaded.forEach(l=>snap[String(l.id)]=stableStringify(l));
+        const snap={}; loaded.forEach(l=>snap[String(l.id)]=sstr(l));
         leadsSyncRef.current=snap;
         leadVersionsRef.current=(res&&res.versions)||{};
         setLeads(loaded);
@@ -10688,7 +10696,7 @@ function App() {
     if(!SB || !leadsReady) return;
     const h=setTimeout(()=>{
       const prev=leadsSyncRef.current, snap={}, changed=[];
-      leads.forEach(l=>{ const k=String(l.id), j=stableStringify(l); snap[k]=j; if(prev[k]!==j) changed.push(l); });
+      leads.forEach(l=>{ const k=String(l.id), j=sstr(l); snap[k]=j; if(prev[k]!==j) changed.push(l); });
       // Stamp every locally-changed lead BEFORE the write goes out, so any poll
       // whose fetch is already in flight knows its answer is stale for this lead.
       const now=Date.now(); changed.forEach(l=>{ writeStampRef.current[String(l.id)]=now; });
@@ -10722,7 +10730,7 @@ function App() {
             res.rejected.forEach(r=>{
               const id=String(r.id); byId[id]=r;
               leadVersionsRef.current[id]=r.version;          // write against the fresh version
-              if(r.data) snap[id]=stableStringify(r.data);      // provisional; corrected below if we merge
+              if(r.data) snap[id]=sstr(r.data);      // provisional; corrected below if we merge
             });
             setLeads(cur=>cur.map(l=>{
               const id=String(l.id), r=byId[id];
@@ -10760,7 +10768,7 @@ function App() {
                   r2.rejected.forEach(r=>{ if(r&&r.data){ const id=String(r.id);
                     take[id]=r.data;
                     leadVersionsRef.current[id]=r.version;
-                    leadsSyncRef.current[id]=stableStringify(r.data);   // clean → poll may adopt again
+                    leadsSyncRef.current[id]=sstr(r.data);   // clean → poll may adopt again
                     delete writeStampRef.current[id];
                   }});
                   if(Object.keys(take).length) setLeads(cur=>cur.map(l=>take[String(l.id)]||l));
@@ -10805,7 +10813,7 @@ function App() {
     const onBeforeUnload=(e)=>{
       if(!saveFailingRef.current) return;
       const s=leadsSyncRef.current||{};
-      const dirty=(leads||[]).some(l=>stableStringify(l)!==(s[String(l.id)]||'~none~'));
+      const dirty=(leads||[]).some(l=>sstr(l)!==(s[String(l.id)]||'~none~'));
       if(dirty){ e.preventDefault(); e.returnValue=''; return ''; }
     };
     window.addEventListener('beforeunload',onBeforeUnload);
@@ -10831,7 +10839,7 @@ function App() {
         const out=[];
         local.forEach(l=>{
           const id=String(l.id), r=remoteById[id];
-          const dirty=stableStringify(l)!==synced[id];         // local edit not yet pushed
+          const dirty=sstr(l)!==synced[id];         // local edit not yet pushed
           // Edited while this fetch was in flight → the response predates the edit
           // and can't be trusted for this lead (this guarded Pending→Potential reverts).
           const staleForThisLead=(writeStampRef.current[id]||0)>=fetchStartedAt;
@@ -10844,9 +10852,9 @@ function App() {
           // the synced-snapshot update made the next debounce treat every adopted row
           // as a local edit and re-push it — two tabs then ping-pong forever, churning
           // versions and REJECTING reps' real tags (the "tag keeps reverting" storm).
-          else { const take=(dirty||staleForThisLead)?l:r; out.push(take); if(take===r){ leadVersionsRef.current[id]=remoteVersions[id]; leadsSyncRef.current[id]=stableStringify(r); } }
+          else { const take=(dirty||staleForThisLead)?l:r; out.push(take); if(take===r){ leadVersionsRef.current[id]=remoteVersions[id]; leadsSyncRef.current[id]=sstr(r); } }
         });
-        remote.forEach(l=>{ const id=String(l.id); if(!localIds.has(id)){ out.push(l); leadVersionsRef.current[id]=remoteVersions[id]; leadsSyncRef.current[id]=stableStringify(l); } });   // new from other reps → track version + mark synced
+        remote.forEach(l=>{ const id=String(l.id); if(!localIds.has(id)){ out.push(l); leadVersionsRef.current[id]=remoteVersions[id]; leadsSyncRef.current[id]=sstr(l); } });   // new from other reps → track version + mark synced
         // SELF-HEAL: never let the same id sit in the array twice. If `local` was
         // already corrupted (a lead duplicated + another evicted — the phantom-
         // "duplicates" + undercount bug from unstable pagination), collapse the
@@ -10858,8 +10866,8 @@ function App() {
           return ded;
         }
         if(out.length===local.length){
-          const lm={}; local.forEach(l=>lm[String(l.id)]=stableStringify(l));
-          if(out.every(l=>lm[String(l.id)]===stableStringify(l))) return local;  // no change → no churn
+          const lm={}; local.forEach(l=>lm[String(l.id)]=sstr(l));
+          if(out.every(l=>lm[String(l.id)]===sstr(l))) return local;  // no change → no churn
         }
         return out;
       });
@@ -10930,7 +10938,7 @@ function App() {
     const check=()=>{ if(stop) return; tag().then(t=>{ if(stop||!t) return; if(baseline==null){ baseline=t; return; } if(t!==baseline) setUpdateAvailable(true); }); };
     check();  // establishes the baseline
     const iv=setInterval(check,180000);   // re-check every 3 min
-    const hasUnsaved=()=>{ const s=leadsSyncRef.current||{}; return (leadsLiveRef.current||[]).some(l=>stableStringify(l)!==(s[String(l.id)]||'~none~')); };
+    const hasUnsaved=()=>{ const s=leadsSyncRef.current||{}; return (leadsLiveRef.current||[]).some(l=>sstr(l)!==(s[String(l.id)]||'~none~')); };
     // Once a new build is live, keep EVERY tab in sync without needing a click:
     // reload as soon as it's safe — the tab is backgrounded OR the user has been
     // idle ~90s — but NEVER mid-edit (skips while there are unsaved lead changes).
