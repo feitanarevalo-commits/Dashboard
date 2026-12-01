@@ -528,30 +528,73 @@ SALES TEMPLATES 2026.
 
 { id:'ch5', chapter:'5 · Commission', title:'Commission Structure & Rules', body:
 `## Overview
-The Sales Commission Program rewards onboarding creators into Enfinity services. A creator is a **completed sale** only once all onboarding steps for the service are finished.
+The Sales Commission Program rewards team members for successfully onboarding creators into Enfinity services. A creator is a **completed sale** only once all required onboarding steps for the service are fulfilled. Commission eligibility varies by service and creator type.
 
-## MCN Commission
+## 5.1 Monthly Sales Quota & Incentives
+Monthly quota is **10 closed sales** per Sales Representative, based strictly on **completed and qualified** sales. Pending signups, incomplete onboarding, and creators who haven't met service qualifications do **not** count.
+
+### Quota tiers
+- **0-9 closed** — Failed for the month. **All** commissions earned that month are forfeited. No release.
+- **10-14 closed** — Quota achieved. Earned commissions released.
+- **15-20 closed** — Earned commissions **+ $50** incentive.
+- **21 or more** — Earned commissions **+ $100** incentive.
+
+### Guidelines
+- 10 closed sales is the minimum monthly quota; 9 or fewer = failed.
+- If quota isn't met, all commissions for that month are forfeited — nothing is released.
+- Commission release begins once the rep reaches at least 10 closed sales.
+- The **$100** tier (21+) **replaces** the $50 tier — it is not an extra $100 on top of the $50.
+- Only completed, qualified sales count; pending, incomplete, or unqualified creators don't.
+
+## 5.2 MCN Commission
 - Contract signed (**100% Revenue Share**) + CMS invite accepted — **$100**
 - Contract signed (**Revenue Split**) + CMS invite accepted — **$200**
-Requires: fully signed contract + CMS invitation accepted + successful onboarding.
+- Agency — **$200**
 
-## CreatorShield / EnfiniShield
+To qualify: contract fully signed + creator accepts the CMS invitation + account successfully onboarded.
+> Paid only after the creator completes all onboarding, is fully verified, and **remains actively linked to our CMS for at least two (2) months.**
+
+## 5.3 CreatorShield / EnfiniShield Commission
 - Individual creator — **$30**
 - Agency — **$200**
-Complete when: approved internally + dashboard invite sent + dashboard activated + Tipalti/payment completed. *(No Tipalti = pending, no commission.)*
 
-## Adcelerate / EnfiniBoost
-- Individual creator — **$50**
+Complete when: approved internally + dashboard invitation sent + dashboard activated + Tipalti/payment completed.
+> If Tipalti registration isn't completed, the sale stays **pending** and commission is not counted.
+
+## 5.4 Adcelerate / EnfiniBoost Commission
+Individual creator (by subscriber count):
+- Below **10K** — No commission
+- **10K-250K** — **$25**
+- **251K-999K** — **$50**
+
+Other types:
 - Agency — **$200**
-- High Ticket creator — **$200**
-Complete only when **all three** are met: Microsoft approval + dashboard activation + Tipalti setup. Rejected by Microsoft, or incomplete activation/Tipalti = not a completed sale.
+- High-Ticket creator — **1M+ YT — $100** · **6M+ YT — $200**
 
-## Very Viral Videos (VVV)
+Complete only when **all three** are met: Microsoft approval + dashboard activation + Tipalti setup.
+> Creators rejected by Microsoft are not completed sales. Creators approved but who fail to activate the dashboard or complete Tipalti are not completed sales.
+
+## 5.5 Virals Commission
 - Individual creator — **$25 + 10% of first revenue generated**
-Complete when: dashboard activated + first upload submitted to VVV. The $25 is eligible once the first upload is submitted; the 10% bonus is paid after the creator generates first revenue. *(Dashboard activation alone is not a completed sale.)*
+- Clip Submission — **$10**
 
-## General Rules
-Commissions are only for completed sales meeting all requirements. Reps must actively monitor & follow up (pending signups, contracts, activations, Tipalti, KYC, CID/MSN reviews, Microsoft decisions, CMS acceptance, VVV activations & first uploads) until completion. **Disputes → escalate to Management.**` },
+Complete when: creator activates their dashboard + submits their first upload to the Virals platform. The **$25** becomes eligible once the first upload is submitted.
+- The additional **10%** bonus is paid only after the creator generates their **first revenue** (timing varies with content performance).
+> Dashboard activation alone is **not** a completed sale — at least one upload must be submitted.
+
+## 5.6 General Commission Rules
+Commissions are awarded only for completed sales that meet all qualification requirements; incomplete onboarding may delay or prevent eligibility.
+
+Commission qualification is a **shared responsibility** between reps and Management, but ownership of creator follow-up stays with the assigned rep. Reps must actively monitor & follow up on:
+- Pending signups & contract signatures
+- Pending dashboard activations
+- Pending Tipalti/payment setup & KYC verification
+- Pending CID reviews, MSN reviews & Microsoft decisions
+- Pending CMS invitation acceptance
+- Pending Virals dashboard activations & first uploads
+
+> A creator who stays inactive or incomplete may delay or prevent commission eligibility — keep following up until all requirements for a completed sale are met.
+> **Disputes** → escalate to Management for review.` },
 ];
 
 // ── KB TOOLS LAUNCHPAD ─────────────────────────────────────
