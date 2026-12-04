@@ -2134,15 +2134,15 @@ function LeadsTable({leads,onEdit,onDelete,onBulkDelete=null,onArchive=null,onBu
   function toggleBulkCamp(c){setBulkCamps(cs=>cs.includes(c)?cs.filter(x=>x!==c):[...cs,c]);}
   function patchLead(id,patch){const l=leads.find(x=>x.id===id);if(l)onEdit({...l,...patch});}
   // Re-check ONE lead's URL on demand — e.g. a rep replaced a broken link and
-  // wants the "bad link" badge to clear. Keyless yt-lookup (no API quota). Clears
-  // the flag (and fills channelId/followers) if it resolves now; leaves it if the
-  // URL still 404s. Also clears false positives from the bulk sweep.
+  // wants the "bad link" badge to clear. Single lead, so allowApi:true (exact Data
+  // API resolution). Clears the flag (and fills channelId/followers) if it resolves
+  // now; leaves it if the URL still 404s. Also clears false positives from the bulk sweep.
   async function recheckUrl(lead){
     const wh=((config&&config.ytLookupWebhook)||'').trim();
     if(!wh || !lead.url || recheckId===lead.id) return;
     setRecheckId(lead.id);
     try{
-      const r=await fetch(wh,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:lead.url})});
+      const r=await fetch(wh,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:lead.url,allowApi:true})});
       const j=await r.json().catch(()=>({}));
       if(j && j.ok!==false){
         const subs=String(j.subs||'').trim(), cid=String(j.channelId||'').trim(), nm=String(j.name||'').trim();
@@ -4898,25 +4898,38 @@ function AddLeadModal({rep,config,onAdd,onClose}) {
   const [saving,setSaving]=useState(false);        // add-in-progress (may do a live Close check)
   const ytWh=(config.ytLookupWebhook||'').trim();
   const checkWh=(config.closeCheckWebhook||'').trim();
-  // Paste a YouTube URL -> auto-pull channel name + subs, and flag if it's already in Close.
+  const lastLookedRef=useRef('');   // last URL we kicked a lookup for (dedup auto-fetch)
+  const lookDebRef=useRef(null);    // debounce timer for auto-fetch while typing
+  // Resolve a pasted/typed YouTube URL -> auto-pull channel name + subs + id (exact,
+  // via the Data API — allowApi), and flag if it's already in Close.
   function lookup(override){
     const u=(typeof override==='string'?override:url).trim(); if(!u){ setLookMsg('Paste a YouTube channel URL first'); return; }
     if(!ytWh){ return; }
+    lastLookedRef.current=u;
     setLooking(true); setLookMsg(''); setOnClose_(false);
-    fetch(ytWh,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u})})
+    fetch(ytWh,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u,allowApi:true})})
       .then(r=>r.json()).then(d=>{
         if(d&&d.ok&&(d.name||d.subs)){
           if(d.name) setName(d.name); if(d.subs) setFollowers(d.subs);
-          if(d.url) setUrl(d.url); if(d.channelId) setChannelId(d.channelId);
+          if(d.url){ setUrl(d.url); lastLookedRef.current=d.url; } if(d.channelId) setChannelId(d.channelId);
           setPlatform('YouTube');
           setLookMsg(`✓ Pulled “${d.name||'channel'}”${d.subs?` · ${d.subs} subs`:''}`);
           // Non-blocking Close duplicate check
           if(checkWh){ fetch(checkWh,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deep:true,leads:[{key:0,channelId:d.channelId,url:d.url||u,emails:emails.split(/[,;\s]+/),name:d.name||name}]})})
             .then(r=>r.json()).then(c=>{ if(c&&(c.existing||[]).length) setOnClose_(true); }).catch(()=>{}); }
-        } else { setLookMsg("Couldn't read that channel — fill it in manually"); }
+        } else if(d&&d.notFound){ setLookMsg("That channel URL doesn’t resolve — check the link or fill it in manually"); }
+        else { setLookMsg("Couldn’t read that channel — fill it in manually"); }
       })
       .catch(()=>setLookMsg("Lookup failed — fill it in manually"))
       .finally(()=>setLooking(false));
+  }
+  // Auto-fetch: fire a lookup once the field holds a channel reference we haven't
+  // already resolved (used on blur + debounced typing; paste calls lookup directly).
+  function maybeLookup(v){
+    const u=(typeof v==='string'?v:url).trim();
+    if(!u || looking || u===lastLookedRef.current) return;
+    if(!/youtu\.?be|youtube\.com|^@|^UC[\w-]{10,}/i.test(u)) return;
+    lookup(u);
   }
   async function submit(e){ e.preventDefault(); const n=name.trim(); if(!n||saving) return;
     setSaving(true);
@@ -4943,12 +4956,13 @@ function AddLeadModal({rep,config,onAdd,onClose}) {
           <button className="btn btn-ghost btn-sm" onClick={onClose} style={{fontSize:16,padding:'4px 8px'}}>✕</button>
         </div>
         <form onSubmit={submit} style={{display:'flex',flexDirection:'column',gap:12}}>
-          <div className="form-group"><label className="form-label">Channel URL <span style={{fontWeight:400,color:'var(--text-light)'}}>— paste & auto‑fill</span></label>
-            <div style={{display:'flex',gap:6}}>
-              <input value={url} onChange={e=>setUrl(e.target.value)} onPaste={e=>{ try{ const v=((e.clipboardData||window.clipboardData).getData('text')||'').trim(); if(/youtu\.?be|youtube\.com|^@|^UC/i.test(v)){ setUrl(v); setTimeout(()=>lookup(v),0); } }catch(err){} }} placeholder="https://youtube.com/@… or /channel/UC…" style={{flex:1}}/>
-              <button type="button" className="btn btn-outline btn-sm" disabled={looking||!url.trim()} onClick={lookup}>{looking?'…':'🔍 Fetch'}</button>
-            </div>
-            {lookMsg && <div style={{fontSize:12,marginTop:5,color:lookMsg[0]==='✓'?'var(--success,#00875A)':'var(--text-dim)'}}>{lookMsg}</div>}
+          <div className="form-group"><label className="form-label">Channel URL <span style={{fontWeight:400,color:'var(--text-light)'}}>— paste or type, auto‑fills</span></label>
+            <input value={url}
+              onChange={e=>{ const v=e.target.value; setUrl(v); if(lookDebRef.current) clearTimeout(lookDebRef.current); lookDebRef.current=setTimeout(()=>maybeLookup(v),700); }}
+              onBlur={()=>{ if(lookDebRef.current) clearTimeout(lookDebRef.current); maybeLookup(url); }}
+              onPaste={e=>{ try{ const v=((e.clipboardData||window.clipboardData).getData('text')||'').trim(); if(/youtu\.?be|youtube\.com|^@|^UC/i.test(v)){ setUrl(v); if(lookDebRef.current) clearTimeout(lookDebRef.current); setTimeout(()=>lookup(v),0); } }catch(err){} }}
+              placeholder="https://youtube.com/@… or /channel/UC…" style={{width:'100%'}}/>
+            {(looking||lookMsg) && <div style={{fontSize:12,marginTop:5,color:looking?'var(--text-dim)':(lookMsg[0]==='✓'?'var(--success,#00875A)':'var(--text-dim)')}}>{looking?'🔍 Looking up channel…':lookMsg}</div>}
             {onClose_ && <div style={{fontSize:12,marginTop:6,background:'#FFF4E5',color:'#B45309',padding:'6px 9px',borderRadius:6,lineHeight:1.45}}>⚠ This channel is already in your <b>Close database</b>. You can still add it (e.g. a recycle lead) — just flagging it.</div>}
           </div>
           <div className="form-group"><label className="form-label">Channel Name *</label>
