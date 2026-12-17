@@ -4655,6 +4655,9 @@ function normalizeReply(x,i){
   };
 }
 function fmtReplyWhen(w){ if(!w) return ''; const d=new Date(w); return isNaN(d.getTime())?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric'}); }
+// Full date + time of day (e.g. "Dec 17, 2026, 3:42 PM") — used on the SmartReach-send
+// bell alert so admins see the EXACT moment a rep dumped/imported their leads to SR.
+function fmtExactWhen(w){ if(!w) return ''; const d=new Date(w); return isNaN(d.getTime())?'':d.toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}); }
 function repliesSeenSet(name){ try{ return new Set(JSON.parse(localStorage.getItem('repliesSeen_'+name)||'[]')); }catch(e){ return new Set(); } }
 function markRepliesSeen(name,ids){ try{ const s=repliesSeenSet(name); ids.forEach(id=>s.add(id)); localStorage.setItem('repliesSeen_'+name,JSON.stringify([...s])); }catch(e){} }
 // Same seen-tracking for duplicate conflicts, so "Chase is also working X" only
@@ -11575,6 +11578,7 @@ function App() {
                               <span className="bell-when">{fmtReplyWhen(s.when)}</span>
                             </div>
                             <div className="bell-name"><b>{who}</b> sent <b>{cnt||'some'}</b> lead{cnt==='1'?'':'s'} to SmartReach{dest?` → ${dest}`:''}</div>
+                            <div className="bell-sr-exact" style={{fontSize:11,color:'var(--text-dim)',marginTop:3}}>🕒 {fmtExactWhen(s.when)}</div>
                           </div>
                         );
                       })}
